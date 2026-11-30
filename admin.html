@@ -1,0 +1,414 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    --bg-main: #f4f4f5;
+    --bg-card: #ffffff;
+    --bg-subtle: #e4e4e7;
+    --border-c: #e4e4e7;
+    --text-main: #09090b;
+    --text-muted: #71717a;
+  }
+  [data-theme="dark"] {
+    --bg-main: #09090b;
+    --bg-card: #18181b;
+    --bg-subtle: #27272a;
+    --border-c: #27272a;
+    --text-main: #f4f4f5;
+    --text-muted: #a1a1aa;
+  }
+  body { background-color: var(--bg-main) !important; color: var(--text-main) !important; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; transition: background-color .25s ease, color .25s ease; }
+  .theme-card, .bg-white { background-color: var(--bg-card) !important; border-color: var(--border-c) !important; color: var(--text-main) !important; }
+  .theme-subtle { background-color: var(--bg-subtle) !important; border-color: var(--border-c) !important; }
+  .theme-muted { color: var(--text-muted) !important; }
+  input, select, textarea { background-color: var(--bg-main) !important; border: 1px solid var(--border-c) !important; color: var(--text-main) !important; transition: all .2s ease; }
+  input:focus, select:focus, textarea:focus { border-color: #6366f1 !important; outline: none; box-shadow: 0 0 0 2px rgba(99,102,241,0.2); }
+  button, a { transition: all .18s cubic-bezier(0.4, 0, 0.2, 1); }
+  button:active, a:active { transform: scale(0.97); }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  #tabContent { animation: fadeIn 0.25s ease-out; }
+</style>
+</head><body class="min-h-screen"><div id="app"></div>
+<script>
+const SUPABASE_URL = 'https://aetznhrnitxvaydvawxs.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFldHpuaHJuaXR4dmF5ZHZhd3hzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5ODc3MjUsImV4cCI6MjExMTU2MzcyNX0.9dqXGbVWepElm_HlsxGXBVSTDMw3YvYpbWfYJO-S1jU';
+const $ = s => document.querySelector(s), app = $('#app');
+let state = { token: localStorage.getItem('token') || null, shops: [], currentShopId: null, tab: 'products', categories: [], products: [], promocodes: [], orders: [] };
+const H = (extra = {}) => ({ 'apikey': SUPABASE_ANON_KEY, 'Content-Type': 'application/json', 'Prefer': 'return=representation', ...(state.token ? { 'Authorization': `Bearer ${state.token}` } : {}), ...extra });
+async function api(path, opts = {}) {
+  const r = await fetch(SUPABASE_URL + path, { ...opts, headers: H(opts.headers) });
+  if (r.status === 401) { localStorage.removeItem('token'); state.token = null; renderLogin(); throw new Error('401'); }
+  if (!r.ok) throw new Error(await r.text());
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+const q = (t, sel = '*', filt = '') => `/rest/v1/${t}?select=${sel}${filt}`;
+async function loadShopData() {
+  if (!state.currentShopId) return;
+  const f = `&shop_id=eq.${state.currentShopId}`;
+  const [c, p, pr, o] = await Promise.all([
+    api(q('categories', '*', `?shop_id=eq.${state.currentShopId}&order=sort_order`)),
+    api(q('products', '*', `?shop_id=eq.${state.currentShopId}&order=id.desc`)),
+    api(q('promocodes', '*', `?shop_id=eq.${state.currentShopId}`)),
+    api(q('orders', '*', `?shop_id=eq.${state.currentShopId}&order=created_at.desc&limit=100`))
+  ]);
+  state.categories = c; state.products = p; state.promocodes = pr; state.orders = o;
+}
+function openModal(html, onSave) {
+  const m = document.createElement('div');
+  m.className = 'fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50';
+  m.innerHTML = `<div class="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-auto p-6"><div id="mbody">${html}</div><div class="flex gap-2 justify-end mt-4"><button id="mcancel" class="px-4 py-2 rounded bg-slate-200">Отмена</button><button id="msave" class="px-4 py-2 rounded bg-indigo-600 text-white">Сохранить</button></div></div>`;
+  document.body.appendChild(m);
+  m.querySelector('#mcancel').onclick = () => m.remove();
+  m.querySelector('#msave').onclick = async () => { try { await onSave(m); m.remove(); } catch (e) { alert('Ошибка: ' + e.message); } };
+  return m;
+}
+function renderLogin() {
+  app.innerHTML = `<div class="min-h-screen flex items-center justify-center"><form id="lf" class="bg-white p-8 rounded-xl shadow w-80 space-y-3"><h1 class="text-xl font-bold">Вход в админку</h1><input name="email" type="email" placeholder="Email" class="w-full border rounded px-3 py-2" required><input name="password" type="password" placeholder="Пароль" class="w-full border rounded px-3 py-2" required><button class="w-full bg-indigo-600 text-white rounded py-2">Войти</button></form></div>`;
+  $('#lf').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target.closest('form') || document.querySelector('form'));
+    try {
+      const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { 'apikey': SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: f.get('email'), password: f.get('password') }) });
+      if (!r.ok) throw new Error(await r.text());
+      const d = await r.json(); state.token = d.access_token; localStorage.setItem('token', d.access_token); renderApp();
+    } catch (err) { alert('Ошибка входа: ' + err.message); }
+  };
+}
+async function renderApp() {
+  state.shops = await api(q('shops', '*', '&order=name'));
+  if (!state.currentShopId && state.shops.length) state.currentShopId = state.shops[0].id;
+  await loadShopData(); renderHeader(); renderTab();
+}
+function currentShop() { return state.shops.find(s => s.id === state.currentShopId); }
+function applySavedTheme() {
+  const t = localStorage.getItem('admin_theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  return t;
+}
+applySavedTheme();
+
+function renderHeader() {
+  const shops = state.shops.map(s => `<option value="${s.id}" ${s.id === state.currentShopId ? 'selected' : ''}>${s.name} · /${s.slug}</option>`).join('');
+  const cur = currentShop();
+  const email = localStorage.getItem('user_email') || 'Администратор';
+  const isDark = applySavedTheme() === 'dark';
+
+  $('#app').innerHTML = `
+  <div class="max-w-5xl mx-auto p-4 md:p-6">
+    <!-- Верхняя панель аккаунта и темы -->
+    <div class="flex items-center justify-between mb-4 px-1">
+      <div class="flex items-center gap-2.5 text-sm">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]"></span>
+        <span class="font-medium">${email}</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnTheme" class="text-xs px-3 py-1.5 rounded-lg border theme-card hover:opacity-80 font-medium">
+          ${isDark ? '☀️ Светлая' : '🌙 Тёмная'}
+        </button>
+        <button id="btnLogout" class="text-xs px-3 py-1.5 rounded-lg border theme-card hover:opacity-80 theme-muted">
+          Выйти
+        </button>
+      </div>
+    </div>
+
+    <!-- Панель управления магазином -->
+    <div class="theme-card border rounded-2xl p-4 mb-5 flex flex-wrap items-center gap-2.5 shadow-sm">
+      ${state.shops.length ? `
+        <select id="shopSel" class="rounded-xl px-3.5 py-2 text-sm font-semibold min-w-[200px] cursor-pointer">
+          ${shops}
+        </select>
+      ` : `<span class="text-sm theme-muted px-2">Магазинов пока нет</span>`}
+
+      <button id="btnNew" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-semibold">
+        + Создать магазин
+      </button>
+
+      ${cur ? `
+        <button id="btnSettings" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold">
+          Настройки и дизайн
+        </button>
+        <a href="./index.html?shop=${cur.slug}" target="_blank" class="px-4 py-2 theme-subtle hover:opacity-80 rounded-xl text-sm font-medium border">
+          Витрина ↗
+        </a>
+        <button id="btnDelShop" class="ml-auto px-3 py-2 text-red-500 hover:text-white hover:bg-red-600 rounded-xl text-sm font-medium border border-red-500/30">
+          Удалить
+        </button>
+      ` : ''}
+    </div>
+
+    <!-- Навигация вкладок -->
+    ${cur ? `
+      <div class="flex gap-1.5 p-1 theme-subtle border rounded-xl mb-5 w-fit">
+        <button data-tab="products" class="tab px-4 py-2 rounded-lg text-sm font-medium theme-muted">Товары и категории</button>
+        <button data-tab="promos" class="tab px-4 py-2 rounded-lg text-sm font-medium theme-muted">Промокоды</button>
+        <button data-tab="orders" class="tab px-4 py-2 rounded-lg text-sm font-medium theme-muted">Заказы</button>
+      </div>
+      <div id="tabContent"></div>
+    ` : `
+      <div class="text-center py-16 border border-dashed rounded-2xl theme-muted" style="border-color: var(--border-c)">
+        Нажмите <span class="text-emerald-500 font-semibold">«+ Создать магазин»</span>, чтобы настроить витрину и дизайн за 1 минуту
+      </div>
+    `}
+  </div>`;
+
+  $('#btnTheme').onclick = () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('admin_theme', next);
+    renderHeader();
+    if (cur) renderTab();
+  };
+
+  if ($('#shopSel')) {
+    $('#shopSel').onchange = async e => { state.currentShopId = e.target.value; await renderApp(); };
+  }
+  $('#btnNew').onclick = () => shopForm();
+  if ($('#btnSettings')) $('#btnSettings').onclick = () => shopForm(cur);
+  if ($('#btnDelShop')) {
+    $('#btnDelShop').onclick = async () => {
+      if (!confirm(`Точно удалить магазин "${cur.name}" и все его товары?`)) return;
+      await api(`/rest/v1/shops?id=eq.${cur.id}`, { method: 'DELETE' });
+      state.currentShopId = null;
+      await renderApp();
+    };
+  }
+  $('#btnLogout').onclick = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user_email');
+    state.token = null;
+    renderLogin();
+  };
+  document.querySelectorAll('.tab').forEach(b => {
+    b.onclick = () => {
+      state.tab = b.dataset.tab;
+      renderTab();
+      document.querySelectorAll('.tab').forEach(x => x.classList.remove('theme-card', 'shadow-sm'));
+      b.classList.add('theme-card', 'shadow-sm');
+      b.style.color = 'var(--text-main)';
+    };
+    if (b.dataset.tab === state.tab) {
+      b.classList.add('theme-card', 'shadow-sm');
+      b.style.color = 'var(--text-main)';
+    }
+  });
+}
+
+function renderTab() {
+  const c = $('#tabContent'); if (!c) return;
+  if (state.tab === 'products') renderProducts(c);
+  else if (state.tab === 'promos') renderPromos(c);
+  else renderOrders(c);
+}
+function shopForm(shop) {
+  const s = shop || { 
+    name: '', slug: '', logo_url: '', primary_color: '#6366f1', button_text_color: '#ffffff', bg_color: '#ffffff', 
+    card_aspect_ratio: '1/1', image_fit: 'cover', border_radius: '12px', layout_style: 'grid-2', 
+    admin_tg_chat_id: '', delivery_fee: 0, free_delivery_from: 0, is_active: true, 
+    logo_size: 44, phone: '', address: '', tg_contact: '', wheel_enabled: false, wheel_sectors: [] 
+  };
+  
+  let wheelSectors = [];
+  try { 
+    wheelSectors = typeof s.wheel_sectors === 'string' ? JSON.parse(s.wheel_sectors) : (s.wheel_sectors || []); 
+  } catch(e) { 
+    wheelSectors = []; 
+  }
+  if (!Array.isArray(wheelSectors)) wheelSectors = [];
+
+  const renderSectors = () => {
+    return wheelSectors.map((sec, idx) => `
+      <div class="flex items-end gap-2 p-2 bg-slate-50 dark:bg-slate-800 rounded border" data-idx="${idx}">
+        <div class="flex-1"><label class="text-xs text-slate-500">Текст</label><input name="w_label" value="${sec.label || ''}" class="w-full border rounded px-2 py-1 text-sm"></div>
+        <div class="flex-1"><label class="text-xs text-slate-500">Промокод</label><input name="w_code" value="${sec.code || ''}" class="w-full border rounded px-2 py-1 text-sm uppercase"></div>
+        <div class="w-20"><label class="text-xs text-slate-500">Цвет</label><input name="w_color" type="color" value="${sec.color || '#6366f1'}" class="w-full h-9 border rounded cursor-pointer"></div>
+        <button type="button" class="del-sec px-2 py-1 bg-red-500 text-white rounded text-sm h-9 mb-px">×</button>
+      </div>
+    `).join('');
+  };
+
+  const html = `<h2 class="text-xl font-bold mb-4">${shop ? 'Редактирование' : 'Новый'} магазин</h2>
+<div class="grid grid-cols-2 gap-3">
+  <label class="col-span-2">Название<input name="name" value="${s.name}" class="w-full border rounded px-2 py-1" required></label>
+  <label class="col-span-2">Slug<input name="slug" value="${s.slug}" class="w-full border rounded px-2 py-1" required></label>
+  <label class="col-span-2">URL логотипа<input name="logo_url" value="${s.logo_url}" class="w-full border rounded px-2 py-1"></label>
+  <label>Telegram chat_id админа<input name="admin_tg_chat_id" value="${s.admin_tg_chat_id}" class="w-full border rounded px-2 py-1"></label>
+  <label>Доставка (₽)<input name="delivery_fee" type="number" value="${s.delivery_fee}" class="w-full border rounded px-2 py-1"></label>
+  <label>Бесплатно от (₽)<input name="free_delivery_from" type="number" value="${s.free_delivery_from}" class="w-full border rounded px-2 py-1"></label>
+  <label class="flex items-center gap-2 col-span-2"><input name="is_active" type="checkbox" ${s.is_active ? 'checked' : ''}> Активен</label>
+</div>
+
+<h3 class="font-bold mt-6 mb-2">Контакты и шапка витрины</h3>
+<div class="grid grid-cols-2 gap-3">
+  <label>Размер логотипа (px)<input name="logo_size" type="number" min="32" max="80" value="${s.logo_size}" class="w-full border rounded px-2 py-1"></label>
+  <label>Телефон доставки<input name="phone" value="${s.phone}" class="w-full border rounded px-2 py-1"></label>
+  <label class="col-span-2">Адрес / режим работы<input name="address" value="${s.address}" class="w-full border rounded px-2 py-1"></label>
+  <label class="col-span-2">Telegram для связи (например, @manager)<input name="tg_contact" value="${s.tg_contact}" class="w-full border rounded px-2 py-1"></label>
+</div>
+
+<h3 class="font-bold mt-6 mb-2">Конструктор Колеса фортуны</h3>
+<div class="space-y-3">
+  <label class="flex items-center gap-2 font-medium"><input name="wheel_enabled" type="checkbox" ${s.wheel_enabled ? 'checked' : ''}> Включить колесо бонусов на витрине</label>
+  <div id="wheelSectorsContainer" class="space-y-2">
+    ${renderSectors()}
+  </div>
+  <button type="button" id="addWheelSector" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 rounded text-sm font-medium">+ Добавить сектор</button>
+</div>
+
+<h3 class="font-bold mt-6 mb-2">Кастомизация дизайна витрины</h3>
+<div class="grid grid-cols-3 gap-3">
+  <label>Акцент (кнопки)<input name="primary_color" type="color" value="${s.primary_color}" class="w-full h-10 border rounded"></label>
+  <label>Текст кнопок<input name="button_text_color" type="color" value="${s.button_text_color}" class="w-full h-10 border rounded"></label>
+  <label>Фон витрины<input name="bg_color" type="color" value="${s.bg_color}" class="w-full h-10 border rounded"></label>
+  <label>Сетка<select name="layout_style" class="w-full border rounded px-2 py-1"><option value="grid-2" ${s.layout_style==='grid-2'?'selected':''}>Сетка 2 колонки</option><option value="list" ${s.layout_style==='list'?'selected':''}>Список 1 колонка</option><option value="minimal" ${s.layout_style==='minimal'?'selected':''}>Крупные карточки</option></select></label>
+  <label>Пропорции карточки<select name="card_aspect_ratio" class="w-full border rounded px-2 py-1"><option value="1/1" ${s.card_aspect_ratio==='1/1'?'selected':''}>Квадрат 1:1</option><option value="4/3" ${s.card_aspect_ratio==='4/3'?'selected':''}>Горизонтальное 4:3</option><option value="3/4" ${s.card_aspect_ratio==='3/4'?'selected':''}>Вертикальное 3:4</option><option value="16/9" ${s.card_aspect_ratio==='16/9'?'selected':''}>Широкое 16:9</option></select></label>
+  <label>Фото<select name="image_fit" class="w-full border rounded px-2 py-1"><option value="cover" ${s.image_fit==='cover'?'selected':''}>Заполнить рамку</option><option value="contain" ${s.image_fit==='contain'?'selected':''}>Показать целиком</option></select></label>
+  <label class="col-span-3">Скругление<select name="border_radius" class="w-full border rounded px-2 py-1"><option value="0px" ${s.border_radius==='0px'?'selected':''}>Острые углы</option><option value="12px" ${s.border_radius==='12px'?'selected':''}>Умеренное</option><option value="20px" ${s.border_radius==='20px'?'selected':''}>Мягкое</option><option value="9999px" ${s.border_radius==='9999px'?'selected':''}>Капсулы</option></select></label>
+</div>`;
+
+  const m = openModal(html, async (modal) => {
+    const f = modal.querySelector('#mbody');
+    const data = Object.fromEntries([...f.querySelectorAll('input,select,textarea')].map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
+
+    const sectors = [];
+    f.querySelectorAll('#wheelSectorsContainer > div').forEach(div => {
+      sectors.push({
+        label: div.querySelector('[name="w_label"]').value,
+        code: div.querySelector('[name="w_code"]').value.toUpperCase(),
+        color: div.querySelector('[name="w_color"]').value
+      });
+    });
+    data.wheel_sectors = sectors;
+
+    data.delivery_fee = +data.delivery_fee || 0;
+    data.free_delivery_from = +data.free_delivery_from || 0;
+    data.logo_size = +data.logo_size || 44;
+
+        const labels = [...f.querySelectorAll('[name="w_label"]')].map(el => el.value);
+    const codes = [...f.querySelectorAll('[name="w_code"]')].map(el => el.value);
+    const colors = [...f.querySelectorAll('[name="w_color"]')].map(el => el.value);
+    if (labels.length) {
+      data.wheel_sectors = labels.map((label, i) => ({ label, code: codes[i] || '', color: colors[i] || '#FF5500' }));
+    }
+    Object.keys(data).forEach(k => { if (k.startsWith('w_')) delete data[k]; });
+    data.logo_size = +data.logo_size || 44;
+
+    if (shop) await api(`/rest/v1/shops?id=eq.${shop.id}`, { method: 'PATCH', body: JSON.stringify(data) });
+    else await api('/rest/v1/shops', { method: 'POST', body: JSON.stringify(data) });
+    await renderApp();
+  });
+
+  const container = m.querySelector('#wheelSectorsContainer');
+  const addBtn = m.querySelector('#addWheelSector');
+  
+  const attachSectorListeners = () => {
+    container.querySelectorAll('.del-sec').forEach(btn => {
+      btn.onclick = () => {
+        const idx = +btn.parentElement.dataset.idx;
+        wheelSectors.splice(idx, 1);
+        container.innerHTML = renderSectors();
+        attachSectorListeners();
+      };
+    });
+  };
+  
+  addBtn.onclick = () => {
+    wheelSectors.push({ label: '', code: '', color: '#6366f1' });
+    container.innerHTML = renderSectors();
+    attachSectorListeners();
+  };
+  
+  attachSectorListeners();
+}
+function renderProducts(c) {
+  const cats = state.categories.map(cat => {
+    const prods = state.products.filter(p => p.category_id === cat.id).map(p => `
+      <div class="flex items-center gap-2 p-2 bg-white rounded border">
+        ${p.image_url ? `<img src="${p.image_url}" class="w-12 h-12 object-cover rounded">` : ''}
+        <div class="flex-1"><div class="font-semibold">${p.title}</div><div class="text-sm text-slate-500">${p.price} ₽ ${p.old_price ? `<s class="text-red-500">${p.old_price}</s>` : ''} · ${p.weight_or_volume || ''}</div></div>
+        <label class="flex items-center gap-1 text-sm"><input type="checkbox" ${p.is_available ? 'checked' : ''} data-toggle="${p.id}"> В наличии</label>
+        <button data-editp="${p.id}" class="px-2 py-1 bg-slate-200 rounded text-sm">✎</button>
+        <button data-delp="${p.id}" class="px-2 py-1 bg-red-500 text-white rounded text-sm">×</button>
+      </div>`).join('');
+    return `<div class="mb-4"><div class="flex items-center gap-2 mb-2"><h3 class="font-bold text-lg">${cat.name}</h3><span class="text-sm text-slate-500">sort: ${cat.sort_order}</span><button data-editc="${cat.id}" class="px-2 py-1 bg-slate-200 rounded text-sm">✎</button><button data-delc="${cat.id}" class="px-2 py-1 bg-red-500 text-white rounded text-sm">×</button></div><div class="space-y-2">${prods || '<div class="text-slate-400 text-sm">Нет товаров</div>'}</div></div>`;
+  }).join('');
+    const uncat = state.products.filter(p => !state.categories.some(cat => cat.id === p.category_id)).map(p => `
+    <div class="flex items-center gap-2 p-2 bg-white rounded border">
+      ${p.image_url ? `<img src="${p.image_url}" class="w-12 h-12 object-cover rounded">` : ''}
+      <div class="flex-1"><div class="font-semibold">${p.title}</div><div class="text-sm text-slate-500">${p.price} ₽ · ${p.weight_or_volume || ''}</div></div>
+      <label class="flex items-center gap-1 text-sm"><input type="checkbox" ${p.is_available ? 'checked' : ''} data-toggle="${p.id}"> В наличии</label>
+      <button data-editp="${p.id}" class="px-2 py-1 bg-slate-200 rounded text-sm">✎</button>
+      <button data-delp="${p.id}" class="px-2 py-1 bg-red-500 text-white rounded text-sm">×</button>
+    </div>`).join('');
+  c.innerHTML = `<div class="flex gap-2 mb-4"><button id="addCat" class="px-3 py-2 bg-indigo-600 text-white rounded">+ Категория</button><button id="addProd" class="px-3 py-2 bg-green-600 text-white rounded">+ Товар</button></div>${cats || ''}${uncat ? `<div class="mb-4"><h3 class="font-bold text-lg mb-2">Все товары (${state.products.length})</h3><div class="space-y-2">${uncat}</div></div>` : (!cats ? '<div class="text-slate-500">Нет категорий. Создайте первую.</div>' : '')}`;
+
+  $('#addCat').onclick = () => catForm();
+  $('#addProd').onclick = () => productForm();
+  c.querySelectorAll('[data-editc]').forEach(b => b.onclick = () => catForm(state.categories.find(x => x.id === +b.dataset.editc)));
+  c.querySelectorAll('[data-delc]').forEach(b => b.onclick = async () => { if (confirm('Удалить категорию?')) { await api(`/rest/v1/categories?id=eq.${b.dataset.delc}`, { method: 'DELETE' }); await renderApp(); } });
+  c.querySelectorAll('[data-editp]').forEach(b => b.onclick = () => productForm(state.products.find(x => x.id === +b.dataset.editp)));
+  c.querySelectorAll('[data-delp]').forEach(b => b.onclick = async () => { if (confirm('Удалить товар?')) { await api(`/rest/v1/products?id=eq.${b.dataset.delp}`, { method: 'DELETE' }); await renderApp(); } });
+  c.querySelectorAll('[data-toggle]').forEach(b => b.onchange = async () => { await api(`/rest/v1/products?id=eq.${b.dataset.toggle}`, { method: 'PATCH', body: JSON.stringify({ is_available: b.checked }) }); });
+}
+function catForm(cat) {
+  const c = cat || { name: '', sort_order: 0 };
+  openModal(`<h2 class="text-xl font-bold mb-4">${cat ? 'Редактирование' : 'Новая'} категория</h2><label class="block mb-2">Название<input name="name" value="${c.name}" class="w-full border rounded px-2 py-1" required></label><label class="block">Порядок сортировки<input name="sort_order" type="number" value="${c.sort_order}" class="w-full border rounded px-2 py-1"></label>`, async m => {
+    const f = m.querySelector('#mbody'); const data = { name: f.querySelector('[name=name]').value, sort_order: +f.querySelector('[name=sort_order]').value || 0, shop_id: state.currentShopId };
+    if (cat) await api(`/rest/v1/categories?id=eq.${cat.id}`, { method: 'PATCH', body: JSON.stringify(data) });
+    else await api('/rest/v1/categories', { method: 'POST', body: JSON.stringify(data) });
+    await renderApp();
+  });
+}
+function productForm(prod) {
+  const p = prod || { title: '', description: '', weight_or_volume: '', price: 0, old_price: null, image_url: '', is_available: true, category_id: state.categories[0]?.id };
+  if (!state.categories.length) { alert('Сначала создайте категорию'); return; }
+  const catOpts = state.categories.map(c => `<option value="${c.id}" ${c.id === p.category_id ? 'selected' : ''}>${c.name}</option>`).join('');
+  openModal(`<h2 class="text-xl font-bold mb-4">${prod ? 'Редактирование' : 'Новый'} товар</h2>
+<div class="space-y-2">
+<label class="block">Категория<select name="category_id" class="w-full border rounded px-2 py-1">${catOpts}</select></label>
+<label class="block">Название<input name="title" value="${p.title}" class="w-full border rounded px-2 py-1" required></label>
+<label class="block">Описание<textarea name="description" class="w-full border rounded px-2 py-1">${p.description || ''}</textarea></label>
+<div class="grid grid-cols-2 gap-2">
+<label>Вес/объём<input name="weight_or_volume" value="${p.weight_or_volume || ''}" class="w-full border rounded px-2 py-1"></label>
+<label>Цена<input name="price" type="number" value="${p.price}" class="w-full border rounded px-2 py-1" required></label>
+<label>Старая цена<input name="old_price" type="number" value="${p.old_price || ''}" class="w-full border rounded px-2 py-1"></label>
+<label>URL изображения<input name="image_url" value="${p.image_url || ''}" class="w-full border rounded px-2 py-1"></label>
+</div>
+<label class="flex items-center gap-2"><input name="is_available" type="checkbox" ${p.is_available ? 'checked' : ''}> В наличии</label>
+</div>`, async m => {
+    const f = m.querySelector('#mbody'); const data = Object.fromEntries([...f.querySelectorAll('input,select,textarea')].map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
+
+    data.shop_id = state.currentShopId; data.category_id = +data.category_id; data.price = +data.price; data.old_price = data.old_price ? +data.old_price : null; data.is_available = f.querySelector('[name=is_available]').checked;
+    if (prod) await api(`/rest/v1/products?id=eq.${prod.id}`, { method: 'PATCH', body: JSON.stringify(data) });
+    else await api('/rest/v1/products', { method: 'POST', body: JSON.stringify(data) });
+    await renderApp();
+  });
+}
+function renderPromos(c) {
+  const rows = state.promocodes.map(p => `<tr class="border-t"><td class="p-2 font-mono">${p.code}</td><td class="p-2">${p.discount_percent}%</td><td class="p-2">от ${p.min_order_amount} ₽</td><td class="p-2"><input type="checkbox" ${p.is_active ? 'checked' : ''} data-pt="${p.id}"></td><td class="p-2"><button data-delp="${p.id}" class="px-2 py-1 bg-red-500 text-white rounded text-sm">×</button></td></tr>`).join('');
+  c.innerHTML = `<button id="addPromo" class="px-3 py-2 bg-indigo-600 text-white rounded mb-4">+ Промокод</button><table class="w-full bg-white rounded shadow"><thead><tr class="bg-slate-100"><th class="p-2 text-left">Код</th><th class="p-2 text-left">Скидка</th><th class="p-2 text-left">Мин. сумма</th><th class="p-2 text-left">Активен</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  $('#addPromo').onclick = () => promoForm();
+  c.querySelectorAll('[data-pt]').forEach(b => b.onchange = async () => { await api(`/rest/v1/promocodes?id=eq.${b.dataset.pt}`, { method: 'PATCH', body: JSON.stringify({ is_active: b.checked }) }); });
+  c.querySelectorAll('[data-delp]').forEach(b => b.onclick = async () => { if (confirm('Удалить?')) { await api(`/rest/v1/promocodes?id=eq.${b.dataset.delp}`, { method: 'DELETE' }); await renderApp(); } });
+}
+function promoForm() {
+  openModal(`<h2 class="text-xl font-bold mb-4">Новый промокод</h2><div class="space-y-2"><label class="block">Код<input name="code" class="w-full border rounded px-2 py-1 uppercase" required></label><label class="block">Скидка %<input name="discount_percent" type="number" class="w-full border rounded px-2 py-1" required></label><label class="block">Мин. сумма заказа<input name="min_order_amount" type="number" value="0" class="w-full border rounded px-2 py-1"></label><label class="flex items-center gap-2"><input name="is_active" type="checkbox" checked> Активен</label></div>`, async m => {
+    const f = m.querySelector('#mbody'); const data = Object.fromEntries([...f.querySelectorAll('input,select,textarea')].map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
+
+    data.shop_id = state.currentShopId; data.code = data.code.toUpperCase(); data.discount_percent = +data.discount_percent; data.min_order_amount = +data.min_order_amount || 0; data.is_active = f.querySelector('[name=is_active]').checked;
+    await api('/rest/v1/promocodes', { method: 'POST', body: JSON.stringify(data) });
+    await renderApp();
+  });
+}
+function renderOrders(c) {
+  const statusMap = { new: 'Новый', cooking: 'Готовится', delivering: 'В доставке', completed: 'Выполнен' };
+  const statusColor = { new: 'bg-yellow-100 text-yellow-800', cooking: 'bg-blue-100 text-blue-800', delivering: 'bg-purple-100 text-purple-800', completed: 'bg-green-100 text-green-800' };
+  const rows = state.orders.map(o => {
+    let items = []; try { items = JSON.parse(o.items_json || '[]'); } catch {}
+    const itemsHtml = items.map(i => `<div class="text-sm">${i.title || i.name || 'Товар'} × ${i.qty || i.quantity || 1} — ${(i.price || 0) * (i.qty || i.quantity || 1)} ₽</div>`).join('');
+    const d = new Date(o.created_at).toLocaleString('ru-RU');
+    const opts = Object.keys(statusMap).map(k => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${statusMap[k]}</option>`).join('');
+    return `<div class="bg-white rounded-lg shadow p-4 mb-3"><div class="flex justify-between items-start mb-2"><div><div class="font-bold">Заказ #${o.id}</div><div class="text-xs text-slate-500">${d}</div></div><select data-oid="${o.id}" class="border rounded px-2 py-1 text-sm ${statusColor[o.status] || ''}">${opts}</select></div><div class="text-sm mb-2"><b>${o.customer_name || 'Без имени'}</b> · ${o.customer_phone || ''} ${o.tg_username ? `· @${o.tg_username}` : ''}</div><div class="text-sm mb-2"><b>${o.delivery_type || '—'}</b>${o.address ? ` · ${o.address}` : ''}</div>${o.comment ? `<div class="text-sm text-slate-600 mb-2">💬 ${o.comment}</div>` : ''}${o.promocode_used ? `<div class="text-sm mb-2">Промокод: <b>${o.promocode_used}</b></div>` : ''}<div class="border-t pt-2 mt-2">${itemsHtml}</div><div class="text-right font-bold mt-2">Итого: ${o.total_price} ₽</div></div>`;
+  }).join('');
+  c.innerHTML = rows || '<div class="text-slate-500">Заказов пока нет</div>';
+  c.querySelectorAll('[data-oid]').forEach(s => s.onchange = async () => { await api(`/rest/v1/orders?id=eq.${s.dataset.oid}`, { method: 'PATCH', body: JSON.stringify({ status: s.value }) }); await loadShopData(); renderTab(); });
+}
+(async () => { if (state.token) { try { await renderApp(); } catch { renderLogin(); } } else renderLogin(); })();
+</script></body></html>
