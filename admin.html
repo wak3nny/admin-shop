@@ -111,6 +111,12 @@ async function renderApp() {
     if (btnDelShop) btnDelShop.style.display = 'none';
   }
 }
+function applySavedTheme() {
+  const t = localStorage.getItem('admin_theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  return t;
+}
+
 applySavedTheme();
 
 function renderHeader() {
