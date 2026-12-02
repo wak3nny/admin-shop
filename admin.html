@@ -119,6 +119,7 @@ function applySavedTheme() {
 
 applySavedTheme();
 
+function currentShop() { return state.shops.find(s => s.id === state.currentShopId); }
 function renderHeader() {
   const shops = state.shops.map(s => `<option value="${s.id}" ${s.id === state.currentShopId ? 'selected' : ''}>${s.name} · /${s.slug}</option>`).join('');
   const cur = currentShop();
