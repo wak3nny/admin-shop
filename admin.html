@@ -330,7 +330,7 @@ function shopForm(shop) {
 
   const m = openModal(html, async (modal) => {
     const f = modal.querySelector('#mbody');
-    const data = Object.fromEntries([...f.3. querySelectorAll('input,select,textarea')].filter(el => el.name).map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
+    const data = Object.fromEntries([...f. querySelectorAll('input,select,textarea')].filter(el => el.name).map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
 
     const sectors = [];
     f.querySelectorAll('#wheelSectorsContainer > div').forEach(div => {
@@ -519,7 +519,7 @@ function productForm(prod) {
 
   openModal(html, async (modal) => {
     const f = modal.querySelector('#mbody');
-    const data = Object.fromEntries([...f.3. querySelectorAll('input,select,textarea')].filter(el => el.name).map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
+    const data = Object.fromEntries([...f. querySelectorAll('input,select,textarea')].filter(el => el.name).map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
     
     const statusEl = modal.querySelector('#uploadStatus');
     const showStatus = (msg, color = 'text-blue-500') => {
@@ -602,7 +602,7 @@ function renderPromos(c) {
 }
 function promoForm() {
   openModal(`<h2 class="text-xl font-bold mb-4">Новый промокод</h2><div class="space-y-2"><label class="block">Код<input name="code" class="w-full border rounded px-2 py-1 uppercase" required></label><label class="block">Скидка %<input name="discount_percent" type="number" class="w-full border rounded px-2 py-1" required></label><label class="block">Мин. сумма заказа<input name="min_order_amount" type="number" value="0" class="w-full border rounded px-2 py-1"></label><label class="flex items-center gap-2"><input name="is_active" type="checkbox" checked> Активен</label></div>`, async m => {
-    const f = m.querySelector('#mbody'); const data = Object.fromEntries([...f.3. querySelectorAll('input,select,textarea')].filter(el => el.name).map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
+    const f = m.querySelector('#mbody'); const data = Object.fromEntries([...f. querySelectorAll('input,select,textarea')].filter(el => el.name).map(el => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
 
     data.shop_id = state.currentShopId; data.code = data.code.toUpperCase(); data.discount_percent = +data.discount_percent; data.min_order_amount = +data.min_order_amount || 0; data.is_active = f.querySelector('[name=is_active]').checked;
     await api('/rest/v1/promocodes', { method: 'POST', body: JSON.stringify(data) });
