@@ -695,11 +695,20 @@ setInterval(() => {
     const li = b.querySelector('[name="logo_url"]');
     const lf = b.querySelector('#logoFileInput');
     const lb = b.querySelector('#btnUploadLogo');
+    const sb = document.querySelector('#msave');
     const prev = li.value;
+    if (sb) sb.disabled = true;
+    btn.textContent = 'Ждите...';
     const dt = new DataTransfer(); dt.items.add(f.files[0]);
     lf.files = dt.files; lb.click();
     const iv = setInterval(() => {
-      if (li.value !== prev) { clearInterval(iv); u.value = li.value; li.value = prev; }
+      if (li.value !== prev && li.value.includes('.mp4')) {
+        clearInterval(iv);
+        u.value = li.value;
+        li.value = prev;
+        btn.textContent = 'Готово!';
+        if (sb) sb.disabled = false;
+      }
     }, 300);
   };
   d.append(u, f, btn);
