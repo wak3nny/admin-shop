@@ -673,4 +673,83 @@ function renderOrders(c) {
   });
 }
 (async () => { if (state.token) { try { await renderApp(); } catch { renderLogin(); } } else renderLogin(); })();
-</script></body></html>
+</script><script id="admin-bg-video-addon">
+(function () {
+  function injectBgVideoControl() {
+    const bgInput = document.querySelector('input[name="bg_color"]');
+    if (!bgInput || document.getElementById('bgVideoControlBox')) return;
+
+    const form = bgInput.closest('form');
+    if (!form) return;
+
+    let hiddenUrl = form.querySelector('input[name="bg_video_url"]');
+    if (!hiddenUrl) {
+      hiddenUrl = document.createElement('input');
+      hiddenUrl.type = 'hidden';
+      hiddenUrl.name = 'bg_video_url';
+      hiddenUrl.value = (window.currentShop && window.currentShop.bg_video_url) || '';
+      form.appendChild(hiddenUrl);
+    }
+
+    const box = document.createElement('div');
+    box.id = 'bgVideoControlBox';
+    box.style.cssText = 'margin-top:12px;padding:12px;border:1px solid rgba(128,128,128,0.25);border-radius:12px;';
+    box.innerHTML = `
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px;">Живые обои на фон витрины (MP4 до 15 МБ)</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="file" id="bgVideoFileInput" accept="video/mp4,video/webm" style="font-size:12px;" />
+        <button type="button" id="bgVideoClearBtn" style="padding:6px 10px;border-radius:8px;background:#ef4444;color:#fff;border:none;font-size:12px;cursor:pointer;${hiddenUrl.value ? '' : 'display:none;'}">Удалить видео</button>
+      </div>
+      <div id="bgVideoStatus" style="font-size:12px;margin-top:6px;opacity:0.8;">${hiddenUrl.value ? 'Видео установлено (нажмите Сохранить настройки)' : 'Видео не выбрано'}</div>
+    `;
+
+    const wrapper = bgInput.closest('div') || bgInput.parentElement;
+    wrapper.parentNode.insertBefore(box, wrapper.nextSibling);
+
+    const fileInput = document.getElementById('bgVideoFileInput');
+    const clearBtn = document.getElementById('bgVideoClearBtn');
+    const statusEl = document.getElementById('bgVideoStatus');
+
+    clearBtn.onclick = () => {
+      hiddenUrl.value = '';
+      fileInput.value = '';
+      clearBtn.style.display = 'none';
+      statusEl.textContent = 'Видео удалено (нажмите Сохранить настройки)';
+    };
+
+    fileInput.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 15 * 1024 * 1024) {
+        alert('Файл слишком большой! Максимум 15 МБ.');
+        fileInput.value = '';
+        return;
+      }
+      statusEl.textContent = 'Загрузка видео... Подождите';
+      try {
+        const token = localStorage.getItem('sb_token') || localStorage.getItem('access_token') || SUPABASE_ANON_KEY;
+        const fileName = 'bg_' + Date.now() + '_' + file.name.replace(/[^a-zA-Z0-9._-]/g, '');
+        const uploadUrl = SUPABASE_URL + '/storage/v1/object/media/' + fileName;
+        const res = await fetch(uploadUrl, {
+          method: 'POST',
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': 'Bearer ' + token,
+            'Content-Type': file.type || 'video/mp4'
+          },
+          body: file
+        });
+        if (!res.ok) throw new Error('Ошибка загрузки: ' + res.status);
+        hiddenUrl.value = SUPABASE_URL + '/storage/v1/object/public/media/' + fileName;
+        clearBtn.style.display = 'inline-block';
+        statusEl.textContent = 'Готово! Нажмите «Сохранить» внизу формы';
+      } catch (err) {
+        statusEl.textContent = 'Ошибка: ' + err.message;
+      }
+    };
+  }
+
+  setInterval(injectBgVideoControl, 600);
+})();
+</script>
+</body></html>
