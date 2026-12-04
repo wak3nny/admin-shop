@@ -702,7 +702,7 @@ setInterval(() => {
     const dt = new DataTransfer(); dt.items.add(f.files[0]);
     lf.files = dt.files; lb.click();
     const iv = setInterval(() => {
-      if (li.value !== prev && li.value.includes('.mp4')) {
+      if ( li. value !== prev && /\.(mp4|webm|mov)$/i.test(li. value)) {
         clearInterval(iv);
         u.value = li.value;
         li.value = prev;
