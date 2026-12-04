@@ -529,7 +529,7 @@ function productForm(prod) {
     };
 
     data.shop_id = state.currentShopId;
-    data.category_id = data.category_id;
+    data.category_id = data.category_id || null;
     data.price = +data.price;
     data.old_price = data.old_price ? +data.old_price : null;
     data.is_available = f.querySelector('[name=is_available]').checked;
