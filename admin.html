@@ -714,4 +714,19 @@ setInterval(() => {
   d.append(u, f, btn);
   c.closest('.grid').append(d);
 }, 500);
-</script></body></html>
+</script><script>
+setInterval(() => {
+  ['primary_color', 'button_text_color', 'bg_color'].forEach(n => {
+    const inp = document.querySelector(`#mbody [name="${n}"]`);
+    if (!inp || inp.dataset.p) return; inp.dataset.p = 1;
+    const row = document.createElement('div'); row.className = 'flex flex-wrap gap-1 mt-1';
+    ['#09090b','#ffffff','#e11d48','#065f46','#ea580c','#2563eb','#7c3aed','#eab308','#14b8a6','#f43f5e','#8b5cf6','#18181b'].forEach(hex => {
+      const btn = Object.assign(document.createElement('button'), { type: 'button', style: `width:18px;height:18px;border-radius:4px;background:${hex};border:1px solid #777`, onclick: () => { inp.value = hex; txt.value = hex; } });
+      row.append(btn);
+    });
+    const txt = Object.assign(document.createElement('input'), { value: inp.value, maxLength: 7, className: 'w-full border rounded px-2 py-0.5 text-xs font-mono mt-1', oninput: () => { if (/^#[0-9a-f]{6}$/i.test(txt.value)) inp.value = txt.value; } });
+    inp.oninput = () => txt.value = inp.value; inp.after(row, txt);
+  });
+}, 400);
+</script>
+</body></html>
