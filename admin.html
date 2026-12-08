@@ -48,10 +48,10 @@ async function loadShopData() {
   if (!state.currentShopId) return;
   const f = `&shop_id=eq.${state.currentShopId}`;
   const [c, p, pr, o] = await Promise.all([
-    api(q('categories', '*', `?shop_id=eq.${state.currentShopId}&order=sort_order`)),
-    api(q('products', '*', `?shop_id=eq.${state.currentShopId}&order=id.desc`)),
-    api(q('promocodes', '*', `?shop_id=eq.${state.currentShopId}`)),
-    api(q('orders', '*', `?shop_id=eq.${state.currentShopId}&order=created_at.desc&limit=100`))
+    api(q('categories', '*', `&shop_id=eq.${state.currentShopId}&order=sort_order`)),
+    api(q('products', '*', `&shop_id=eq.${state.currentShopId}&order=id.desc`)),
+    api(q('promocodes', '*', `&shop_id=eq.${state.currentShopId}`)),
+    api(q('orders', '*', `&shop_id=eq.${state.currentShopId}&order=created_at.desc&limit=100`))
   ]);
   state.categories = c; state.products = p; state.promocodes = pr; state.orders = o;
 }
@@ -454,9 +454,9 @@ function renderProducts(c) {
 
   $('#addCat').onclick = () => catForm();
   $('#addProd').onclick = () => productForm();
-  c.querySelectorAll('[data-editc]').forEach(b => b.onclick = () => catForm(state.categories.find(x => x.id === +b.dataset.editc)));
+  c.querySelectorAll('[data-editc]').forEach(b => b.onclick = () => catForm(state.categories.find(x => x.id === b.dataset.editc)));
   c.querySelectorAll('[data-delc]').forEach(b => b.onclick = async () => { if (confirm('Удалить категорию?')) { await api(`/rest/v1/categories?id=eq.${b.dataset.delc}`, { method: 'DELETE' }); await renderApp(); } });
-  c.querySelectorAll('[data-editp]').forEach(b => b.onclick = () => productForm(state.products.find(x => x.id === +b.dataset.editp)));
+  c.querySelectorAll('[data-editp]').forEach(b => b.onclick = () => productForm(state.products.find(x => x.id === b.dataset.editp)));
   c.querySelectorAll('[data-delp]').forEach(b => b.onclick = async () => { if (confirm('Удалить товар?')) { await api(`/rest/v1/products?id=eq.${b.dataset.delp}`, { method: 'DELETE' }); await renderApp(); } });
   c.querySelectorAll('[data-toggle]').forEach(b => b.onchange = async () => { await api(`/rest/v1/products?id=eq.${b.dataset.toggle}`, { method: 'PATCH', body: JSON.stringify({ is_available: b.checked }) }); });
 }
